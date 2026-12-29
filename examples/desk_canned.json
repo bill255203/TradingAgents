@@ -4,5 +4,33 @@
     "rationale": "SAMPLE TEXT, not analysis: the name is trending with the market and the news is supportive.",
     "invalidated_if": "SAMPLE TEXT: a close below the stop.",
     "horizon": "2-8 weeks"
+  },
+  "BookReview": {
+    "headline": "SAMPLE TEXT, not analysis: the book is long large-cap tech with a partial index hedge.",
+    "concerns": [
+      "SAMPLE TEXT: the largest theme carries much of the stress loss.",
+      "SAMPLE TEXT: all figures are provisional."
+    ],
+    "adjustments": [
+      {
+        "symbol": "AAPL",
+        "quantity_change": -100,
+        "why": "SAMPLE TEXT: largest single name"
+      },
+      {
+        "symbol": "SPY",
+        "quantity_change": -20,
+        "why": "SAMPLE TEXT: add to the hedge"
+      }
+    ]
+  },
+  "TradeReview": {
+    "decision": "approve",
+    "reasons": [
+      "SAMPLE TEXT, not analysis: the trade fits the book."
+    ],
+    "warnings": [
+      "SAMPLE TEXT: check the earnings date."
+    ]
   }
 }

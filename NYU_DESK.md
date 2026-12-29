@@ -44,3 +44,13 @@ The portfolio file is TradingAgents' own, and old files still work. New optional
 the file, and on a position `instrument_type`, `strike`, `expiry`, `right`, `multiplier`,
 `strategy`, `theme`, `proxy`, `mark_price`, `currency`, `duration`. For an option, `ticker` is the
 underlying. Mark ETFs `"instrument_type": "etf"`: anything unmarked counts as a single stock.
+
+## Risk manager (`risk-review`)
+
+```bash
+.venv/bin/tradingagents risk-review --portfolio examples/desk_portfolio.json --canned examples/desk_canned.json
+.venv/bin/tradingagents risk-review --portfolio examples/desk_portfolio.json --symbol NVDA --quantity 300 --theme ai_semis --canned examples/desk_canned.json
+```
+
+Without `--symbol` it reads the whole book; with it, it reviews one trade. The model gives the
+judgement; the before and after figures of each suggestion are measured by the engine.

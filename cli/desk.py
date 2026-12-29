@@ -19,6 +19,8 @@ from tradingagents.portfolio import load_portfolio
 PORTFOLIO = typer.Option(None, "--portfolio", help="JSON file with holdings and cash")
 CANNED = typer.Option(None, "--canned", help="Answer from this JSON file instead of a model, to show the flow without a key")
 IDEA = typer.Option("", "--idea", help="Your own view, for the trader to weigh")
+THEME = typer.Option("", "--theme", help="Sector or theme tag of a name the book does not hold yet")
+ETF = typer.Option(False, "--etf", help="The name is an ETF, not a single stock")
 RESEARCH = typer.Option(None, "--research", help="A saved report to work from, e.g. complete_report.md of a full run")
 
 
@@ -129,6 +131,60 @@ def risk(
         _show_risk(book)
 
 
+def _show_change(before: dict, after: dict, title: str) -> None:
+    _table(title, [(k, _money(before[k]), _money(after[k])) for k in before], "USD, provisional 暫定", "Before", "After")
+
+
+def _show_trade_review(review, qty: int, problems: list[str], label: str) -> None:
+    rows = [("Decision", review.decision.upper()), ("Quantity let through", f"{qty:,}")]
+    rows += [("Reason", r) for r in review.reasons] + [("Warning", w) for w in review.warnings]
+    rows += [("PROBLEM", p) for p in problems] + [("Answered by", label)]
+    _table("Risk manager's review", rows)
+
+
+def risk_review(
+    portfolio: str = typer.Option(..., "--portfolio", help="JSON file with holdings and cash"),
+    symbol: str = typer.Option(None, "--symbol", help="Review a trade in this symbol instead of the whole book"),
+    quantity: int = typer.Option(0, "--quantity", help="The trade's shares, buy + sell -"),
+    theme: str = THEME,
+    etf: bool = ETF,
+    canned: str = CANNED,
+):
+    """The risk manager alone: what matters in a book and what to change, or a review of one trade."""
+    from tradingagents.desk import risk_manager as rm
+    from tradingagents.desk.trader import tradable_symbol
+    from tradingagents.risk.book import RiskBook
+
+    with _plain_errors():
+        if bool(symbol) != bool(quantity):
+            raise ValueError("a trade needs both --symbol and --quantity")
+        symbol = tradable_symbol(symbol) if symbol else None
+        llm, label = desk_llm(DEFAULT_CONFIG, "deep", canned)
+        book = RiskBook.load(load_portfolio(portfolio), (symbol,) if symbol else ())
+        if symbol:
+            after = book.after(symbol, quantity, instrument_type="etf" if etf else "equity", theme=theme)
+            review = rm.review_trade(llm, book, {"symbol": symbol, "quantity": quantity}, after)
+        else:
+            review, changes = rm.review_book(llm, book)
+    if symbol:
+        _show_change(rm.headline_figures(book.figures), rm.headline_figures(after), f"{symbol} {quantity:+,}")
+        qty, problems = rm.check_review(review, abs(quantity))
+        _show_trade_review(review, qty, problems, label)
+        if problems:
+            raise typer.Exit(code=1)
+        return
+    _show_risk(book)
+    _table("Risk manager's read", [("Headline", review.headline), *(("Concern", c) for c in review.concerns),
+                                   ("Answered by", label)])
+    for c in changes:
+        title = f"Suggestion: {c['symbol']} {c['quantity_change']:+,} ({c['why']})"
+        if "problem" in c:
+            console.print(f"[yellow]{escape(title)}: {escape(c['problem'])}[/yellow]")
+        else:
+            _show_change(c["before"], c["after"], title)
+
+
 def register(app: typer.Typer) -> None:
     app.command()(propose)
     app.command()(risk)
+    app.command()(risk_review)
