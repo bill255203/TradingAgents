@@ -1,4 +1,14 @@
+import copy
 import os
+
+# The trade desk's risk numbers. PROVISIONAL (暫定): starting points to agree with the
+# fund, not rules. Shares of net asset value (NAV) unless said otherwise.
+PROVISIONAL_RISK_LIMITS = {
+    # How a proposal is sized: the share of NAV lost if the stop is hit, the stop's
+    # distance in daily standard deviations, the days those are measured over, and the
+    # largest position.
+    "sizing": {"risk_per_trade": 0.005, "stop_vol_mult": 2.0, "vol_window": 20, "max_weight": 0.10},
+}
 
 _TRADINGAGENTS_HOME = os.path.join(os.path.expanduser("~"), ".tradingagents")
 
@@ -88,6 +98,8 @@ def build_default_config() -> dict:
         # the oldest resolved entries are pruned once this limit is exceeded.
         # Pending entries are never pruned. None disables rotation entirely.
         "memory_log_max_entries": None,
+        # Trade desk (NYU_DESK.md): sizing and limits, provisional
+        "risk_limits": copy.deepcopy(PROVISIONAL_RISK_LIMITS),
         # LLM settings
         "llm_provider": "openai",
         "deep_think_llm": "gpt-6-sol",

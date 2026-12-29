@@ -5,6 +5,7 @@ from typing import Annotated
 import typer
 from rich.markup import escape
 
+from cli import desk
 from cli.display import console
 from cli.models import AnalystType, AssetType
 from cli.prompts import filter_analysts_for_asset_type, parse_analysts
@@ -192,6 +193,9 @@ def logout(plan: Annotated[Plan, typer.Argument(help="The plan to sign out of")]
                       "it stays valid at OpenAI until it expires.[/yellow]")
     else:
         console.print("Not signed in to ChatGPT.")
+
+
+desk.register(app)
 
 
 if __name__ == "__main__":

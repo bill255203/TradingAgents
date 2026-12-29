@@ -1,0 +1,8 @@
+{
+  "TradeIdea": {
+    "decision": "buy",
+    "rationale": "SAMPLE TEXT, not analysis: the name is trending with the market and the news is supportive.",
+    "invalidated_if": "SAMPLE TEXT: a close below the stop.",
+    "horizon": "2-8 weeks"
+  }
+}

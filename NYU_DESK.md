@@ -18,3 +18,14 @@ Baseline at v0.7.1: 1412 tests passed, 1 skipped (Amazon Bedrock support not ins
 
 TradingAgents is Apache-2.0 (`LICENSE`, unchanged). Files moved from the NYU pack of LangAlpha, also
 Apache-2.0, say so in their first lines, with what was changed.
+
+## Trader (`propose`)
+
+```bash
+.venv/bin/tradingagents propose NVDA --canned examples/desk_canned.json   # no key: shows the flow only
+.venv/bin/tradingagents propose NVDA --idea "earnings beat" --research path/to/complete_report.md
+```
+
+The model picks buy, sell or no trade and says why; the program sets quantity, entry and stop
+(`tradingagents/risk/sizing.py`, moved from LangAlpha's `quantkit.trade_plan`). The sizing numbers
+are provisional (暫定), in `PROVISIONAL_RISK_LIMITS` in `tradingagents/default_config.py`.
