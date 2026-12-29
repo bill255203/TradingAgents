@@ -4,10 +4,18 @@ import os
 # The trade desk's risk numbers. PROVISIONAL (暫定): starting points to agree with the
 # fund, not rules. Shares of net asset value (NAV) unless said otherwise.
 PROVISIONAL_RISK_LIMITS = {
+    # Past warn the person is told; past block the program refuses the trade.
+    "var_99_1d": {"warn": 0.015, "block": 0.02},   # 1-day 99% historical VaR
+    "single_name": {"warn": 0.07, "block": 0.10},  # one stock with its options
+    "sector_net": {"warn": 0.20, "block": 0.25},   # one theme tag
+    "gross": {"warn": 1.50, "block": 2.00},
+    "net": {"warn": 0.40, "block": 0.50},
+    "stress_loss": {"warn": 0.08, "block": 0.10},  # the worst fixed scenario
+    "drawdown": {"warn": 0.05, "block": 0.10},     # from the peak of recorded P&L
     # How a proposal is sized: the share of NAV lost if the stop is hit, the stop's
-    # distance in daily standard deviations, the days those are measured over, and the
-    # largest position.
-    "sizing": {"risk_per_trade": 0.005, "stop_vol_mult": 2.0, "vol_window": 20, "max_weight": 0.10},
+    # distance in daily standard deviations, and the days those are measured over. The
+    # largest position is the single_name block level.
+    "sizing": {"risk_per_trade": 0.005, "stop_vol_mult": 2.0, "vol_window": 20},
 }
 
 _TRADINGAGENTS_HOME = os.path.join(os.path.expanduser("~"), ".tradingagents")

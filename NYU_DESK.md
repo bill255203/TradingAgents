@@ -54,3 +54,23 @@ underlying. Mark ETFs `"instrument_type": "etf"`: anything unmarked counts as a 
 
 Without `--symbol` it reads the whole book; with it, it reviews one trade. The model gives the
 judgement; the before and after figures of each suggestion are measured by the engine.
+
+## Risk limits (`limits`)
+
+```bash
+.venv/bin/tradingagents limits --portfolio examples/desk_portfolio.json
+.venv/bin/tradingagents limits --portfolio examples/desk_portfolio.json --symbol NVDA --quantity 2000 --theme ai_semis
+```
+
+The program checks these, not a model; `propose` and `risk-review` use the same numbers. The rules
+are moved from LangAlpha's `limits.py`. **The numbers are provisional (暫定), not agreed with the fund.**
+Change them for every book in `PROVISIONAL_RISK_LIMITS` (`tradingagents/default_config.py`), or for one
+book in its portfolio file:
+
+```json
+{"nav": 1000000, "limits": {"single_name": {"warn": 0.05, "block": 0.08}}, "daily_pnl": [1200, -800], "positions": []}
+```
+
+`daily_pnl` is what the drawdown limit is measured on; without it the check says it could not be measured.
+One rule was added here: the traded name and theme are also checked on their own, since the moved rules
+only follow the largest one.

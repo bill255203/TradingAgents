@@ -16,10 +16,12 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from tradingagents.dataflows.symbols import normalize_symbol
+from tradingagents.risk.limits import parse_limits
 
 
 class Position(BaseModel):
@@ -59,6 +61,18 @@ class PortfolioContext(BaseModel):
     positions: list[Position] = Field(default_factory=list)
     nav: float | None = Field(
         default=None, gt=0, description="Net asset value in USD; left out, cash plus the holdings' value")
+    limits: dict[str, Any] | None = Field(
+        default=None, description="This book's own risk limits, over the config's: {name: {warn, block}}")
+    daily_pnl: list[float] | None = Field(
+        default=None, description="Recorded daily P&L in USD, oldest first, for the drawdown limit")
+
+    @field_validator("limits")
+    @classmethod
+    def _known_limits(cls, v):
+        parsed, problems = parse_limits(v, "limits")
+        if problems:
+            raise ValueError("; ".join(f"{where}: {what}" for where, what in problems))
+        return parsed or None
 
     def positions_in(self, ticker: str) -> list[Position]:
         """The holdings of the instrument the run prices for ``ticker``, under any

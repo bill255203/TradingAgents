@@ -2,7 +2,7 @@
   "currency": "USD",
   "cash": 400000,
   "positions": [
-    {"ticker": "AAPL", "quantity": 300, "average_price": 210.0, "theme": "mega_cap_tech"},
+    {"ticker": "AAPL", "quantity": 180, "average_price": 210.0, "theme": "mega_cap_tech"},
     {"ticker": "MSFT", "quantity": 120, "average_price": 430.0, "theme": "mega_cap_tech"},
     {"ticker": "JPM", "quantity": 200, "average_price": 240.0, "theme": "financials"},
     {"ticker": "XOM", "quantity": 400, "average_price": 112.0, "theme": "energy"},

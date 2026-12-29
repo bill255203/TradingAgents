@@ -15,6 +15,7 @@ from tradingagents.dataflows.errors import VendorError
 from tradingagents.default_config import DEFAULT_CONFIG
 from tradingagents.desk.llm import DeskError, desk_llm
 from tradingagents.portfolio import load_portfolio
+from tradingagents.risk.limits import effective
 
 PORTFOLIO = typer.Option(None, "--portfolio", help="JSON file with holdings and cash")
 CANNED = typer.Option(None, "--canned", help="Answer from this JSON file instead of a model, to show the flow without a key")
@@ -75,7 +76,7 @@ def propose(
         book = load_portfolio(portfolio) if portfolio else None
         llm, label = desk_llm(DEFAULT_CONFIG, "quick", canned)
         result = trader.propose(
-            llm, ticker, capital, DEFAULT_CONFIG["risk_limits"]["sizing"],
+            llm, ticker, capital, effective(DEFAULT_CONFIG["risk_limits"], book.limits if book else None)["sizing"],
             holdings=book.render(ticker) if book else "", idea=idea,
             research=Path(research).read_text(encoding="utf-8") if research else "",
         )
@@ -88,6 +89,33 @@ def _money(x) -> str:
 
 def _share(x, nav) -> str:
     return "n/a" if x is None or not nav else f"{x / nav:.1%}"
+
+
+def _show_limits(rows: list[dict], title: str, before: list[dict] | None = None) -> None:
+    def pct(x):
+        return "n/a" if x is None else f"{x:.1%}"
+
+    was = {r["limit"]: r["value"] for r in before or []}
+    colour = {"ok": "green", "warn": "yellow", "block": "red"}
+    table = Table(title=title, title_justify="left")
+    for h in ("Limit", *(["Before", "After"] if before else ["Now"]), "Warn", "Block", "Status", "On"):
+        table.add_column(h)
+    for r in rows:
+        cells = [r["limit"], *([pct(was.get(r["limit"]))] if before else []), pct(r["value"]), pct(r["warn"]), pct(r["block"])]
+        c = colour.get(r["status"], "dim")
+        table.add_row(*cells, f"[{c}]{r['status']}[/{c}]", escape(r["on"] or ""))
+    console.print(table)
+
+
+def _show_verdict(checked: dict, allowed: int, quantity: int) -> None:
+    rows = [("Verdict", checked["decision"].upper())]
+    rows += [("Blocked by", r) for r in checked["reasons"]] + [("Warning", w) for w in checked["warnings"]]
+    if allowed != quantity:
+        rows.append(("Largest size allowed", f"{abs(allowed):,}"))
+    _table("Limits check (program, not a model)", rows)
+
+
+LIMITS_TITLE = "Risk limits, shares of NAV, PROVISIONAL 暫定"
 
 
 def _show_risk(book) -> None:
@@ -124,7 +152,7 @@ def risk(
     from tradingagents.risk.book import RiskBook
 
     with _plain_errors():
-        book = RiskBook.load(load_portfolio(portfolio))
+        book = RiskBook.load(load_portfolio(portfolio), DEFAULT_CONFIG["risk_limits"])
     if as_json:
         typer.echo(json.dumps({"nav": book.nav, "nav_source": book.nav_source, **book.figures}, ensure_ascii=False, indent=1))
     else:
@@ -160,20 +188,24 @@ def risk_review(
             raise ValueError("a trade needs both --symbol and --quantity")
         symbol = tradable_symbol(symbol) if symbol else None
         llm, label = desk_llm(DEFAULT_CONFIG, "deep", canned)
-        book = RiskBook.load(load_portfolio(portfolio), (symbol,) if symbol else ())
+        book = RiskBook.load(load_portfolio(portfolio), DEFAULT_CONFIG["risk_limits"], (symbol,) if symbol else ())
         if symbol:
-            after = book.after(symbol, quantity, instrument_type="etf" if etf else "equity", theme=theme)
-            review = rm.review_trade(llm, book, {"symbol": symbol, "quantity": quantity}, after)
+            kw = {"instrument_type": "etf" if etf else "equity", "theme": theme}
+            checked, allowed = book.check_trade(symbol, quantity, **kw), book.largest_allowed(symbol, quantity, **kw)
+            review = rm.review_trade(llm, book, {"symbol": symbol, "quantity": quantity}, checked, allowed)
         else:
             review, changes = rm.review_book(llm, book)
     if symbol:
-        _show_change(rm.headline_figures(book.figures), rm.headline_figures(after), f"{symbol} {quantity:+,}")
-        qty, problems = rm.check_review(review, abs(quantity))
+        _show_change(rm.headline_figures(book.figures), rm.headline_figures(checked["figures"]), f"{symbol} {quantity:+,}")
+        _show_limits(checked["rows"], LIMITS_TITLE, book.limit_rows())
+        _show_verdict(checked, allowed, quantity)
+        qty, problems = rm.check_review(review, abs(quantity), abs(allowed))
         _show_trade_review(review, qty, problems, label)
         if problems:
             raise typer.Exit(code=1)
         return
     _show_risk(book)
+    _show_limits(book.limit_rows(), LIMITS_TITLE)
     _table("Risk manager's read", [("Headline", review.headline), *(("Concern", c) for c in review.concerns),
                                    ("Answered by", label)])
     for c in changes:
@@ -184,7 +216,40 @@ def risk_review(
             _show_change(c["before"], c["after"], title)
 
 
+def limits(
+    portfolio: str = typer.Option(..., "--portfolio", help="JSON file with holdings and cash"),
+    symbol: str = typer.Option(None, "--symbol", help="Check a trade in this symbol too"),
+    quantity: int = typer.Option(0, "--quantity", help="The trade's shares, buy + sell -"),
+    theme: str = THEME,
+    etf: bool = ETF,
+):
+    """A portfolio against its risk limits, and whether a trade may go through. No model needed.
+
+    Exits with code 2 when the trade is blocked.
+    """
+    from tradingagents.desk.trader import tradable_symbol
+    from tradingagents.risk.book import RiskBook
+
+    with _plain_errors():
+        if bool(symbol) != bool(quantity):
+            raise ValueError("a trade needs both --symbol and --quantity")
+        symbol = tradable_symbol(symbol) if symbol else None
+        book = RiskBook.load(load_portfolio(portfolio), DEFAULT_CONFIG["risk_limits"], (symbol,) if symbol else (), factors=False)
+        if symbol:
+            kw = {"instrument_type": "etf" if etf else "equity", "theme": theme}
+            checked, allowed = book.check_trade(symbol, quantity, **kw), book.largest_allowed(symbol, quantity, **kw)
+    console.print(f"NAV {_money(book.nav)} ({escape(book.nav_source)})")
+    if not symbol:
+        _show_limits(book.limit_rows(), LIMITS_TITLE)
+        return
+    _show_limits(checked["rows"], f"{LIMITS_TITLE}: {symbol} {quantity:+,}", book.limit_rows())
+    _show_verdict(checked, allowed, quantity)
+    if checked["decision"] == "block":
+        raise typer.Exit(code=2)
+
+
 def register(app: typer.Typer) -> None:
     app.command()(propose)
     app.command()(risk)
     app.command()(risk_review)
+    app.command()(limits)
