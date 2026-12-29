@@ -28,6 +28,27 @@ class Position(BaseModel):
     ticker: str = Field(description="Instrument symbol, e.g. AAPL")
     quantity: float = Field(description="Signed units held; negative is short")
     average_price: float | None = Field(default=None, description="Average entry price per unit")
+    # What the risk figures need beyond a plain stock (tradingagents/risk). All optional: a
+    # file without them reads as before, each line a stock or, for a -USD pair, a coin.
+    instrument_type: str | None = Field(
+        default=None, description="equity, etf, option, future, bond, fx, crypto, cash or other")
+    strike: float | None = Field(default=None, description="Option strike; ticker is then the underlying")
+    expiry: str | None = Field(default=None, description="Option expiry, YYYY-MM-DD")
+    right: str | None = Field(default=None, description="Option right, C or P")
+    multiplier: float | None = Field(default=None, description="Contract multiplier; 100 for an option")
+    strategy: str | None = Field(default=None, description="Strategy tag")
+    theme: str | None = Field(default=None, description="Sector or theme tag, for the theme limit")
+    proxy: str | None = Field(default=None, description="A priced symbol standing in for this one")
+    mark_price: float | None = Field(default=None, description="Price to use instead of the market's")
+    currency: str | None = Field(default=None, description="Quote currency; needed for a non-US listing")
+    duration: float | None = Field(default=None, description="Modified duration, for the rates shock")
+
+    @property
+    def contract(self) -> str:
+        """An option's terms, so its contracts do not read as shares; else empty."""
+        if (self.instrument_type or "").lower() != "option":
+            return ""
+        return f" {self.expiry} {self.strike:g}{(self.right or '').upper()[:1]} option" if self.strike else " option"
 
 
 class PortfolioContext(BaseModel):
@@ -36,6 +57,8 @@ class PortfolioContext(BaseModel):
     cash: float | None = Field(default=None, description="Free cash available")
     currency: str | None = Field(default=None, description="Currency label for cash and prices")
     positions: list[Position] = Field(default_factory=list)
+    nav: float | None = Field(
+        default=None, gt=0, description="Net asset value in USD; left out, cash plus the holdings' value")
 
     def positions_in(self, ticker: str) -> list[Position]:
         """The holdings of the instrument the run prices for ``ticker``, under any
@@ -57,14 +80,14 @@ class PortfolioContext(BaseModel):
             price = f", average price {position.average_price:,.2f}" if position.average_price is not None else ""
             spelled = position.ticker.strip().upper()
             listed = f" (listed as {position.ticker})" if spelled != symbol else ""
-            lines.append(f"- Current position in {symbol}: {position.quantity:,.4g} units{price}{listed}")
+            lines.append(f"- Current position in {symbol}{position.contract}: {position.quantity:,.4g} units{price}{listed}")
         if not held:
             lines.append(f"- No current position in {symbol}")
         if self.cash is not None:
             lines.append(f"- Cash available: {self.cash:,.2f}{' ' + self.currency if self.currency else ''}")
         others = [p for p in self.positions if all(p is not h for h in held)]
         if others:
-            lines.append("- Other positions: " + ", ".join(f"{p.ticker.upper()} {p.quantity:,.4g}" for p in others))
+            lines.append("- Other positions: " + ", ".join(f"{p.ticker.upper()}{p.contract} {p.quantity:,.4g}" for p in others))
         return "Portfolio at the analysis date:\n" + "\n".join(lines)
 
     def fingerprint(self) -> str:

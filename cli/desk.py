@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -79,5 +80,55 @@ def propose(
     _show_proposal(result, label)
 
 
+def _money(x) -> str:
+    return "n/a" if x is None else f"{x:,.0f}"
+
+
+def _share(x, nav) -> str:
+    return "n/a" if x is None or not nav else f"{x / nav:.1%}"
+
+
+def _show_risk(book) -> None:
+    f, nav = book.figures, book.nav
+    s, var = f["summary"], f["var"]
+    rows = [(label, _money(x), _share(x, nav)) for label, x in (
+        ("Gross exposure", s["gross_exposure"]), ("Net exposure", s["net_exposure"]),
+        ("Beta-adjusted exposure", s["beta_adjusted_exposure"]),
+        ("VaR 99%, 1 day", var["value"]), ("Expected shortfall 99%, 1 day", var["es"]))]
+    rows += [(f"Stress: {x['name']}", _money(x["pnl"]), _share(x["pnl"], nav)) for x in f["stress"]]
+    _table(f"Risk, PROVISIONAL 暫定 (prices {s['prices_as_of']}; NAV {_money(nav)}: {book.nav_source})",
+           rows, "", "USD", "of NAV")
+    _table("Holdings by size", [
+        (h["key"], f"{h['quantity']:,.10g}", _money(h["exposure"]), _share(h["exposure"], nav),
+         "n/a" if h["beta"] is None else f"{h['beta']:.2f}", h["price_source"] or "")
+        for h in sorted(f["holdings"], key=lambda h: -abs(h["exposure"] or 0))[:15]],
+        "", "Quantity", "Exposure", "of NAV", "Beta", "Priced from")
+    if any(h["instrument_type"] == "option" for h in f["holdings"]):
+        _table("Option Greeks, USD", [(k, _money(v)) for k, v in f["greeks"].items()])
+    if f["factors"]:
+        t = f["factors"]["t_stats"]
+        _table(f"Factor betas on gross ({f['factors']['start']} to {f['factors']['end']}; |t| above 2 stands out)",
+               [(k, f"{b:.2f}", "n/a" if t[k] is None else f"{t[k]:.1f}") for k, b in f["factors"]["betas"].items()],
+               "", "Beta", "t")
+    for line in [*book.notes, *(f"{g['symbol']}: {g['issue']}" for g in f["gaps"])]:
+        console.print(f"[yellow]Note:[/yellow] {escape(line)}")
+
+
+def risk(
+    portfolio: str = typer.Option(..., "--portfolio", help="JSON file with holdings and cash"),
+    as_json: bool = typer.Option(False, "--json", help="Print every figure as JSON"),
+):
+    """A portfolio's risk: exposure, VaR, stress scenarios, Greeks and factors. No model needed."""
+    from tradingagents.risk.book import RiskBook
+
+    with _plain_errors():
+        book = RiskBook.load(load_portfolio(portfolio))
+    if as_json:
+        typer.echo(json.dumps({"nav": book.nav, "nav_source": book.nav_source, **book.figures}, ensure_ascii=False, indent=1))
+    else:
+        _show_risk(book)
+
+
 def register(app: typer.Typer) -> None:
     app.command()(propose)
+    app.command()(risk)

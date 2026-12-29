@@ -29,3 +29,18 @@ Apache-2.0, say so in their first lines, with what was changed.
 The model picks buy, sell or no trade and says why; the program sets quantity, entry and stop
 (`tradingagents/risk/sizing.py`, moved from LangAlpha's `quantkit.trade_plan`). The sizing numbers
 are provisional (暫定), in `PROVISIONAL_RISK_LIMITS` in `tradingagents/default_config.py`.
+
+## Risk figures (`risk`)
+
+```bash
+.venv/bin/tradingagents risk --portfolio examples/desk_portfolio.json   # needs no model or key
+```
+
+Exposure, 99% 1-day VaR and expected shortfall, five stress scenarios, Greeks and Fama-French
+factor betas, all provisional (暫定). Moved from LangAlpha's `refresh.py` and `positions.py` into
+`tradingagents/risk/`; on the same positions and prices both engines give the same figures.
+
+The portfolio file is TradingAgents' own, and old files still work. New optional fields: `nav` on
+the file, and on a position `instrument_type`, `strike`, `expiry`, `right`, `multiplier`,
+`strategy`, `theme`, `proxy`, `mark_price`, `currency`, `duration`. For an option, `ticker` is the
+underlying. Mark ETFs `"instrument_type": "etf"`: anything unmarked counts as a single stock.
