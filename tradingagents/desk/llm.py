@@ -8,7 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from tradingagents.agents.structured import bind_structured, invoke_structured
+from tradingagents.agents.structured import bind_structured
 from tradingagents.llm_clients import create_tier_client, tier_provider
 
 
@@ -46,7 +46,13 @@ def ask(llm: Any, schema: type[BaseModel], system: str, user: str, name: str) ->
     """One structured answer. No free-text fallback: the program acts on the fields, and
     fields guessed out of prose are not what the agent said."""
     prompt = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-    answer = invoke_structured(bind_structured(llm, schema, name), prompt, name)
+    bound = bind_structured(llm, schema, name)
+    if bound is None:
+        raise DeskError(f"The {name}'s model cannot give structured answers; choose another model.")
+    try:
+        answer = bound.invoke(prompt)
+    except Exception as exc:  # a provider error or an answer outside the schema
+        raise DeskError(f"The {name} gave no usable answer ({type(exc).__name__}): {str(exc)[:300]}") from exc
     if answer is None:
         raise DeskError(f"The {name} gave no usable answer; there is nothing to act on.")
     return answer

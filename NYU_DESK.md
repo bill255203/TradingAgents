@@ -74,3 +74,28 @@ book in its portfolio file:
 `daily_pnl` is what the drawdown limit is measured on; without it the check says it could not be measured.
 One rule was added here: the traded name and theme are also checked on their own, since the moved rules
 only follow the largest one.
+
+## The whole desk (`desk`)
+
+```bash
+.venv/bin/tradingagents desk NVDA --portfolio examples/desk_portfolio.json --theme ai_semis --canned examples/desk_canned.json
+```
+
+1. The trader proposes; the program sizes it.
+2. The program checks the limits and cuts the size to the largest they allow, or stops.
+3. The risk manager approves, cuts or rejects. It can never raise the size.
+4. The program checks that answer and the limits again.
+5. A person types `approve NVDA <quantity>` at the terminal. Anything else declines, input that is not
+   typed at a terminal approves nothing, and no flag answers for a person.
+6. The decision is saved as JSON under `~/.tradingagents/logs/desk/` (`TRADINGAGENTS_RESULTS_DIR` moves it).
+
+Approval only records the decision. **No order is placed**, the portfolio file is not changed, and no
+broker is connected. The order of steps and the checks follow LangAlpha's `trade-desk/workflow.js`.
+
+## Not here yet
+
+- **No real model has been tried.** `--canned` answers are sample text and judge nothing. With a key, drop
+  `--canned`; the provider and models are set as for the rest of TradingAgents (`README.md`).
+- Trades are US-listed stocks and ETFs only. Holdings may also be options, futures, bonds and non-US names.
+- No database, simulated fills, P&L record, portfolio optimiser, API, login or web page (steps 7 to 12).
+- The new code has no test files of its own yet.

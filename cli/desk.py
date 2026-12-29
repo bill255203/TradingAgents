@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import getpass
 import json
+import sys
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 
 import typer
@@ -248,8 +251,76 @@ def limits(
         raise typer.Exit(code=2)
 
 
+def _ask_person(order: dict) -> tuple[str, str]:
+    """(status, what was typed). Only an exact phrase typed at a terminal approves; a pipe, a
+    script's input, Enter, or Ctrl-C never does, and there is no flag that answers for a person."""
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        console.print("[yellow]Not at a terminal, so nobody can approve. Nothing was approved.[/yellow]")
+        return "awaiting_approval", ""
+    phrase = f"approve {order['symbol']} {order['quantity']}"
+    console.print(f"\nA person decides. Type [bold]{escape(phrase)}[/bold] to approve; anything else declines.")
+    try:
+        typed = input("> ").strip()
+    except (EOFError, KeyboardInterrupt):
+        typed = ""
+    return ("approved" if typed.lower() == phrase.lower() else "declined"), typed
+
+
+def desk(
+    ticker: str = typer.Argument(..., help="A US-listed stock or ETF, e.g. NVDA"),
+    portfolio: str = typer.Option(..., "--portfolio", help="JSON file with holdings and cash"),
+    idea: str = IDEA,
+    research: str = RESEARCH,
+    theme: str = THEME,
+    etf: bool = ETF,
+    canned: str = CANNED,
+):
+    """The whole desk: trader, limits, risk manager, checks, then your approval. Places no order."""
+    from tradingagents.desk import chain
+
+    with _plain_errors():
+        context = load_portfolio(portfolio)
+        text = Path(research).read_text(encoding="utf-8") if research else ""
+        trader_llm, trader_label = desk_llm(DEFAULT_CONFIG, "quick", canned)
+        risk_llm, risk_label = desk_llm(DEFAULT_CONFIG, "deep", canned)
+        result = chain.run(trader_llm, risk_llm, context, ticker, DEFAULT_CONFIG, theme=theme, etf=etf, idea=idea,
+                           research=text, step=lambda line: console.print(f"[dim]{line}...[/dim]"))
+    result |= {"answered_by": {"trader": trader_label, "risk_manager": risk_label}, "demo": bool(canned)}
+
+    _show_proposal(result["proposal"], trader_label)
+    if cut := result.get("cut_by_limits"):
+        console.print(f"[yellow]The limits cut the size from {cut['from']:,} to {cut['to']:,} shares.[/yellow]")
+    if checked := result.get("checked"):
+        _show_limits(checked["rows"], LIMITS_TITLE, result["limits_now"])
+    if review := result.get("review"):
+        rows = [("Decision", review["decision"].upper())]
+        rows += [("Reason", r) for r in review["reasons"]] + [("Warning", w) for w in review["warnings"]]
+        _table("Risk manager's review", [*rows, ("Answered by", risk_label)])
+    lines = [("Blocked by", r) for r in (checked or {}).get("reasons", [])]
+    lines += [("Warning", w) for w in (checked or {}).get("warnings", [])]
+    lines += [("PROBLEM", p) for p in result.get("problems", [])] + [("Note", n) for n in result["notes"]]
+    if lines:
+        _table("Checks (program, not a model)", lines)
+    if result["status"] == "awaiting_approval":
+        o = result["order"]
+        _table("For your decision", [
+            ("Trade", f"{o['side'].upper()} {o['quantity']:,} {o['symbol']} at about {o['entry']:,.2f}, stop {o['stop']:,.2f}"),
+            ("Size", f"${o['notional']:,.0f}, {o['weight']:.1%} of NAV; ${o['risk_at_stop']:,.0f} lost at the stop"),
+            ("Position", f"{result['held_before']:,.10g} -> {o['held_after']:,.10g} shares"),
+            ("Limits", f"{checked['decision']} (numbers PROVISIONAL 暫定)"),
+            *([("DEMO", "canned answers, not a model's judgement")] if canned else [])])
+        result["status"], typed = _ask_person(o)
+        if result["status"] != "awaiting_approval":
+            result["person"] = {"user": getpass.getuser(), "typed": typed,
+                                "at": datetime.now().astimezone().isoformat(timespec="seconds")}
+    with _plain_errors():
+        path = chain.save(result, Path(DEFAULT_CONFIG["results_dir"]) / "desk")
+    console.print(f"Status: [bold]{result['status']}[/bold]. No order was placed. Saved to {escape(str(path))}", soft_wrap=True)
+
+
 def register(app: typer.Typer) -> None:
     app.command()(propose)
     app.command()(risk)
     app.command()(risk_review)
     app.command()(limits)
+    app.command()(desk)

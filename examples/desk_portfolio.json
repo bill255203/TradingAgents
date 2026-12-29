@@ -5,7 +5,7 @@
     {"ticker": "AAPL", "quantity": 180, "average_price": 210.0, "theme": "mega_cap_tech"},
     {"ticker": "MSFT", "quantity": 120, "average_price": 430.0, "theme": "mega_cap_tech"},
     {"ticker": "JPM", "quantity": 200, "average_price": 240.0, "theme": "financials"},
-    {"ticker": "XOM", "quantity": 400, "average_price": 112.0, "theme": "energy"},
+    {"ticker": "XOM", "quantity": 300, "average_price": 112.0, "theme": "energy"},
     {"ticker": "TLT", "quantity": 500, "average_price": 90.0, "instrument_type": "etf", "theme": "rates"},
     {"ticker": "SPY", "quantity": -60, "average_price": 600.0, "instrument_type": "etf", "strategy": "index_hedge"},
     {"ticker": "SPY", "quantity": 2, "instrument_type": "option", "strike": 600, "expiry": "2027-06-17", "right": "P", "strategy": "index_hedge"}
